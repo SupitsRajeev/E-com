@@ -1,0 +1,80 @@
+# Local development infrastructure. The apps themselves run on the host
+# (pnpm dev) for fast reloads; production images live in infra/ (Phase 7).
+name: streetwear-commerce
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-commerce}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-commerce_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-commerce}
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-commerce} -d ${POSTGRES_DB:-commerce}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # S3-compatible object storage standing in for Cloudflare R2 in development.
+  # SeaweedFS replaces MinIO, whose images left Docker Hub and Quay in 2025.
+  # Optional: docker compose --profile storage up -d
+  # S3 API on http://localhost:9100, bucket "media", keys in infra/storage/s3.json.
+  storage:
+    image: chrislusf/seaweedfs:4.56
+    restart: unless-stopped
+    command:
+      - server
+      - -dir=/data
+      - -ip.bind=0.0.0.0
+      - -master.volumeSizeLimitMB=256
+      - -volume.max=8
+      - -s3
+      - -s3.port=8333
+      - -s3.config=/etc/seaweedfs/s3.json
+    ports:
+      - "127.0.0.1:9100:8333"
+    volumes:
+      - storage-data:/data
+      - ./infra/storage/s3.json:/etc/seaweedfs/s3.json:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9333/cluster/healthz && wget -q -O /dev/null http://127.0.0.1:8333/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    profiles: ["storage"]
+
+  # One-shot job: creates the media bucket once storage is healthy.
+  storage-init:
+    image: chrislusf/seaweedfs:4.56
+    depends_on:
+      storage:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["echo 's3.bucket.create -name media' | weed shell -master=storage:9333"]
+    restart: "no"
+    profiles: ["storage"]
+
+volumes:
+  postgres-data:
+  redis-data:
+  storage-data:
