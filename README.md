@@ -8,7 +8,7 @@ placeholder brand name until the real one is supplied.
 | --- | --- | --- | --- |
 | Backend | `apps/backend` | Medusa 2 commerce engine and admin dashboard | http://localhost:9000 (admin at `/app`) |
 | CMS | `apps/cms` | Payload CMS for editorial content (lookbooks, pages, banners) | http://localhost:3000/admin |
-| Storefront | `apps/storefront` | Next.js shop (Phase 4) | http://localhost:8000 |
+| Storefront | `apps/storefront` | Next.js shop customers use | http://localhost:8000 |
 
 ## Requirements
 
@@ -43,6 +43,14 @@ cd apps/backend
 pnpm exec medusa user -e you@example.com -p <password>
 pnpm exec medusa exec ./src/scripts/assign-super-admin.ts you@example.com
 cd ../..
+
+# 5. Storefront environment. Copy the "Web storefront" publishable key from
+#    Medusa admin > Settings > Publishable API keys into
+#    NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY.
+cp apps/storefront/.env.template apps/storefront/.env.local
+
+# 6. Optional: placeholder products to develop against (never in production)
+cd apps/backend && pnpm exec medusa exec ./src/scripts/seed-dev-catalogue.ts && cd ../..
 ```
 
 The Postgres container creates three databases on first start: `commerce`
@@ -55,7 +63,7 @@ Port 5433 is used so it does not clash with a natively installed Postgres on 543
 docker compose up -d
 pnpm run backend:dev                    # Medusa on :9000
 cd apps/cms && pnpm dev                 # Payload on :3000
-pnpm run storefront:dev                 # storefront on :8000 (Phase 4)
+pnpm run storefront:dev                 # storefront on :8000 (needs the backend)
 ```
 
 On a machine with limited memory, run one dev server at a time.
@@ -99,7 +107,7 @@ names. Backend code must pass `pnpm run lint` (Medusa's ESLint rules).
 1. Discovery and research (done)
 2. UX and creative direction (done)
 3. Foundation: monorepo, Docker dev environment, Medusa, Payload, data model, roles, CI (done)
-4. Storefront
+4. Storefront (in progress)
 5. Commerce integration: checkout, eSewa, Khalti, COD, shipping, notifications
 6. Optimisation and testing: SEO, accessibility, security, performance, end-to-end tests
 7. Production: hosting, domain, live payment keys, monitoring, backups, launch
