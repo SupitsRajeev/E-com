@@ -288,11 +288,17 @@ export default async function seedDevCatalogue({ container }: ExecArgs) {
       },
     })
 
-    const { data: productVariants } = await query.graph({
+    const { data: variantRows } = await query.graph({
       entity: "product_variant",
       fields: ["id", "title", "inventory_items.inventory_item_id"],
       filters: { product_id: product.id },
     })
+    // Typed explicitly: query.graph types come from .medusa/types, absent in a clean checkout (CI).
+    const productVariants = variantRows as {
+      id: string
+      title: string | null
+      inventory_items?: ({ inventory_item_id: string } | null)[] | null
+    }[]
     await createInventoryLevelsWorkflow(container).run({
       input: {
         inventory_levels: productVariants.flatMap((variant) =>
@@ -336,11 +342,17 @@ export default async function seedDevCatalogue({ container }: ExecArgs) {
 async function linkVariantImages(container: ExecArgs["container"]) {
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER)
   const query = container.resolve(ContainerRegistrationKeys.QUERY)
-  const { data: products } = await query.graph({
+  const { data: productRows } = await query.graph({
     entity: "product",
     fields: ["id", "metadata", "images.id", "images.url", "images.variants.id", "variants.id", "variants.options.value", "variants.options.option.title"],
     filters: { handle: CATALOGUE.map((item) => item.handle) },
   })
+  type VariantRow = { id: string; options?: ({ value: string; option?: { title: string } | null } | null)[] | null }
+  const products = productRows as {
+    id: string
+    images?: ({ id: string; url: string; variants?: ({ id: string } | null)[] | null } | null)[] | null
+    variants?: (VariantRow | null)[] | null
+  }[]
   let linked = 0
   for (const product of products) {
     for (const image of product.images ?? []) {

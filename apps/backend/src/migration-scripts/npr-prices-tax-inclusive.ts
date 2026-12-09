@@ -22,12 +22,18 @@ export default async function nprPricesTaxInclusive({ container }: { container: 
     return
   }
 
-  const currencies = (store.supported_currencies ?? []).filter(Boolean).map((currency) => ({
-    currency_code: currency!.currency_code,
-    is_default: currency!.is_default,
-    is_tax_inclusive: currency!.currency_code === NEPAL_CURRENCY_CODE ? true : undefined,
-  }))
-  if (!currencies.some((currency) => currency.currency_code === NEPAL_CURRENCY_CODE)) {
+  // Typed explicitly: query.graph types come from .medusa/types, which a clean checkout (CI) doesn't have.
+  type StoreCurrency = { currency_code: string; is_default: boolean }
+  type CurrencyUpdate = StoreCurrency & { is_tax_inclusive?: boolean }
+  const supported = (store.supported_currencies ?? []) as (StoreCurrency | null)[]
+  const currencies: CurrencyUpdate[] = supported
+    .filter((currency): currency is StoreCurrency => Boolean(currency))
+    .map((currency) => ({
+      currency_code: currency.currency_code,
+      is_default: currency.is_default,
+      is_tax_inclusive: currency.currency_code === NEPAL_CURRENCY_CODE ? true : undefined,
+    }))
+  if (!currencies.some((currency: CurrencyUpdate) => currency.currency_code === NEPAL_CURRENCY_CODE)) {
     currencies.push({ currency_code: NEPAL_CURRENCY_CODE, is_default: currencies.length === 0, is_tax_inclusive: true })
   }
 
